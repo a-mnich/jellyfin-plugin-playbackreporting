@@ -129,14 +129,9 @@ const getConfigurationPageUrl = (name) => {
 
                             table_row_html += "</tr>";
                         }
-
-                        var table_area_div = view.querySelector('#table_area_div');
-                        table_area_div.setAttribute("style", "overflow:hidden;height:500px;");
                         
                         var table_body = view.querySelector('#custom_query_results');
                         table_body.innerHTML = table_row_html;
-
-                        table_area_div.setAttribute("style", "overflow:auto;height:500px;");
                     }
                 });
             }
