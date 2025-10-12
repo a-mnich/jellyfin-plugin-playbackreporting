@@ -26,24 +26,23 @@ namespace Jellyfin.Plugin.PlaybackReporting
 {
     public class BackupManager
     {
-
-        private readonly IActivityRepository _repository;
         private readonly IServerConfigurationManager _config;
         private readonly ILogger<BackupManager> _logger;
         private readonly IFileSystem _fileSystem;
+        private readonly ILoggerFactory _loggerFactory;
 
         public BackupManager(IServerConfigurationManager config, ILoggerFactory loggerFactory, IFileSystem fileSystem)
         {
             _config = config;
             _fileSystem = fileSystem;
             _logger = loggerFactory.CreateLogger<BackupManager>();
-
-            _repository = new ActivityRepository(loggerFactory.CreateLogger<ActivityRepository>(), _config.ApplicationPaths, _fileSystem);
+            _loggerFactory = loggerFactory;
         }
 
 
         public string SaveBackup()
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             var config = _config.GetReportPlaybackOptions();
 
             if (string.IsNullOrEmpty(config.BackupPath))
@@ -59,7 +58,7 @@ namespace Jellyfin.Plugin.PlaybackReporting
                 return "Backup path does not exist or is not a directory";
             }
 
-            string raw_data = _repository.ExportRawData();
+            string raw_data = repository.ExportRawData();
 
             String fileName = "PlaybackReportingBackup-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + ".tsv";
             string backup_file = Path.Combine(fi.FullName, fileName);
@@ -102,6 +101,5 @@ namespace Jellyfin.Plugin.PlaybackReporting
 
             return "Backup saved : " + fileName;
         }
-
     }
 }

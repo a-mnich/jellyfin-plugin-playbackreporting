@@ -349,9 +349,7 @@ namespace Jellyfin.Plugin.PlaybackReporting
         public Task StartAsync(CancellationToken cancellationToken)
         {
             _logger.LogInformation("EventMonitorEntryPoint Running");
-            var repo = new ActivityRepository(_loggerFactory.CreateLogger<ActivityRepository>(), _config.ApplicationPaths, _fileSystem);
-            repo.Initialize();
-            _repository = repo;
+            _repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
 
             _sessionManager.PlaybackStart += SessionManager_PlaybackStart;
             _sessionManager.PlaybackStopped += SessionManager_PlaybackStop;
@@ -366,21 +364,28 @@ namespace Jellyfin.Plugin.PlaybackReporting
             _sessionManager.PlaybackStopped -= SessionManager_PlaybackStop;
             _sessionManager.PlaybackProgress -= SessionManager_PlaybackProgress;
 
+            DisposeRepository();
+
             return Task.CompletedTask;
         }
 
         public void Dispose()
+        {
+            DisposeRepository();
+        }
+
+        ~EventMonitorEntryPoint()
+        {
+            DisposeRepository();
+        }
+
+        private void DisposeRepository()
         {
             if (_repository != null)
             {
                 _repository.Dispose();
                 _repository = null;
             }
-        }
-
-        ~EventMonitorEntryPoint()
-        {
-            Dispose();
         }
     }
 }

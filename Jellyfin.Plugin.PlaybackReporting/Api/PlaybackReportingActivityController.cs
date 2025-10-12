@@ -44,8 +44,6 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         private readonly IServerConfigurationManager _config;
         private readonly IUserManager _userManager;
 
-        private readonly IActivityRepository _repository;
-
         public PlaybackReportingActivityController(
             ILoggerFactory loggerFactory,
             IFileSystem fileSystem,
@@ -59,9 +57,6 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
             _userManager = userManager;
 
             _logger.LogInformation("PlaybackReportingActivityController Loaded");
-            var repo = new ActivityRepository(loggerFactory.CreateLogger<ActivityRepository>(), _config.ApplicationPaths, _fileSystem);
-            //repo.Initialize();
-            _repository = repo;
         }
 
         /// <summary>
@@ -72,7 +67,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetTypeFilterList()
         {
-            return Ok(_repository.GetTypeFilterList());
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            return Ok(repository.GetTypeFilterList());
         }
 
         /// <summary>
@@ -86,7 +82,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetUserReport([FromQuery] int days, [FromQuery] DateTime? endDate, [FromQuery] float? timezoneOffset)
         {
-            List<Dictionary<string, object>> report = _repository.GetUserReport(days, endDate ?? DateTime.Now, timezoneOffset ?? 0);
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            List<Dictionary<string, object>> report = repository.GetUserReport(days, endDate ?? DateTime.Now, timezoneOffset ?? 0);
 
             foreach(var user_info in report)
             {
@@ -132,12 +129,13 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult<bool> PruneUnknownUsers()
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             List<string> userIdList = new List<string>();
             foreach (var jellyfinUser in _userManager.Users)
             {
                 userIdList.Add(jellyfinUser.Id.ToString("N"));
             }
-            _repository.RemoveUnknownUsers(userIdList);
+            repository.RemoveUnknownUsers(userIdList);
 
             return true;
         }
@@ -151,7 +149,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult<bool> IgnoreListAdd([FromQuery] string id)
         {
-            _repository.ManageUserList("add", id);
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            repository.ManageUserList("add", id);
 
             return true;
         }
@@ -165,7 +164,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult<bool> IgnoreListRemove([FromQuery] string id)
         {
-            _repository.ManageUserList("remove", id);
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            repository.ManageUserList("remove", id);
 
             return true;
         }
@@ -178,7 +178,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetJellyfinUsers()
         {
-            List<string> userIdList = _repository.GetUserList();
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            List<string> userIdList = repository.GetUserList();
 
             List<Dictionary<string, object>> users = new List<Dictionary<string, object>>();
 
@@ -208,13 +209,14 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetUserReportData([FromRoute] string userId, [FromRoute] string date, [FromQuery] string? filter, [FromQuery] float? timezoneOffset)
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             string[] filter_tokens = Array.Empty<string>();
             if (filter != null)
             {
                 filter_tokens = filter.Split(',');
             }
 
-            List<Dictionary<string, string>> results = _repository.GetUsageForUser(date, userId, filter_tokens, timezoneOffset ?? 0);
+            List<Dictionary<string, string>> results = repository.GetUsageForUser(date, userId, filter_tokens, timezoneOffset ?? 0);
 
             List<Dictionary<string, object>> user_activity = new List<Dictionary<string, object>>();
 
@@ -249,6 +251,7 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult<IEnumerable<string>> LoadBackup(string backupFilePath)
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             FileInfo fi = new FileInfo(backupFilePath);
             if (fi.Exists == false)
             {
@@ -263,7 +266,7 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
                 {
                     load_data = sr.ReadToEnd();
                 }
-                count = _repository.ImportRawData(load_data);
+                count = repository.ImportRawData(load_data);
             }
             catch (Exception e)
             {
@@ -302,6 +305,7 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetUsageStats(int days, DateTime? endDate, string? filter, string? dataType, [FromQuery] float? timezoneOffset)
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             string[] filter_tokens = Array.Empty<string>();
             if (filter != null)
             {
@@ -310,7 +314,7 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
 
             endDate ??= DateTime.Now;
 
-            Dictionary<String, Dictionary<string, int>> results = _repository.GetUsageForDays(days, endDate.Value, filter_tokens, dataType, timezoneOffset ?? 0);
+            Dictionary<String, Dictionary<string, int>> results = repository.GetUsageForDays(days, endDate.Value, filter_tokens, dataType, timezoneOffset ?? 0);
 
             // add empty user for labels
             results.Add("labels_user", new Dictionary<string, int>());
@@ -379,6 +383,7 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetHourlyReport(int days, DateTime? endDate, string? filter, [FromQuery] float? timezoneOffset)
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             string[] filter_tokens = Array.Empty<string>();
             if (filter != null)
             {
@@ -387,7 +392,7 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
 
             endDate ??= DateTime.Now;
 
-            SortedDictionary<string, int> report = _repository.GetHourlyUsageReport(days, endDate.Value, filter_tokens, timezoneOffset ?? 0);
+            SortedDictionary<string, int> report = repository.GetHourlyUsageReport(days, endDate.Value, filter_tokens, timezoneOffset ?? 0);
 
             for (int day = 0; day < 7; day++)
             {
@@ -416,7 +421,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetBreakdownReport([FromRoute] string breakdownType, int days, DateTime? endDate, [FromQuery] float? timezoneOffset)
         {
-            List<Dictionary<string, object>> report = _repository.GetBreakdownReport(days, endDate ?? DateTime.Now, breakdownType, timezoneOffset ?? 0);
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            List<Dictionary<string, object>> report = repository.GetBreakdownReport(days, endDate ?? DateTime.Now, breakdownType, timezoneOffset ?? 0);
 
             if (breakdownType == "UserId")
             {
@@ -454,13 +460,14 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetDurationHistogramReport(int days, DateTime? endDate, string? filter)
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             string[] filter_tokens = Array.Empty<string>();
             if (filter != null)
             {
                 filter_tokens = filter.Split(',');
             }
 
-            SortedDictionary<int, int> report = _repository.GetDurationHistogram(days, endDate ?? DateTime.Now, filter_tokens);
+            SortedDictionary<int, int> report = repository.GetDurationHistogram(days, endDate ?? DateTime.Now, filter_tokens);
 
             // find max
             int max = -1;
@@ -493,7 +500,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetTvShowsReport(int days, DateTime? endDate, [FromQuery] float? timezoneOffset)
         {
-            return Ok(_repository.GetTvShowReport(days, endDate ?? DateTime.Now, timezoneOffset ?? 0));
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            return Ok(repository.GetTvShowReport(days, endDate ?? DateTime.Now, timezoneOffset ?? 0));
         }
 
         /// <summary>
@@ -507,7 +515,8 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult GetMovieReport(int days, DateTime? endDate, [FromQuery] float? timezoneOffset)
         {
-            return Ok(_repository.GetMoviesReport(days, endDate ?? DateTime.Now, timezoneOffset ?? 0));
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
+            return Ok(repository.GetMoviesReport(days, endDate ?? DateTime.Now, timezoneOffset ?? 0));
         }
 
         public class CustomQueryData
@@ -527,13 +536,14 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
         [ProducesResponseType(StatusCodes.Status200OK)]
         public ActionResult<Dictionary<string,object>> CustomQuery([FromBody] CustomQueryData data)
         {
+            using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
             _logger.LogInformation("CustomQuery : {CustomerQueryString}", data.CustomQueryString);
 
             Dictionary<string, object> responce = new Dictionary<string, object>();
 
             List<List<object>> result = new List<List<object>>();
             List<string> colums = new List<string>();
-            string message = _repository.RunCustomQuery(data.CustomQueryString, colums, result);
+            string message = repository.RunCustomQuery(data.CustomQueryString, colums, result);
 
             int index_of_user_col = colums.IndexOf("UserId");
             if (data.ReplaceUserId && index_of_user_col > -1)
@@ -604,5 +614,6 @@ namespace Jellyfin.Plugin.PlaybackReporting.Api
             }
             return part + " ";
         }
+
     }
 }

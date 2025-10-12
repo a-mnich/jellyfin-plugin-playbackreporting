@@ -30,7 +30,8 @@ namespace Jellyfin.Plugin.PlaybackReporting
 {
     public class TaskCleanDb : IScheduledTask
     {
-        private ILogger<TaskCleanDb> _logger;
+        private readonly ILogger<TaskCleanDb> _logger;
+        private readonly ILoggerFactory _loggerFactory;
         private readonly IServerConfigurationManager _config;
         private readonly IFileSystem _fileSystem;
 
@@ -39,18 +40,14 @@ namespace Jellyfin.Plugin.PlaybackReporting
         public string Description => "Runs the report history trim task";
         public string Category => "Playback Reporting";
 
-        private IActivityRepository Repository;
-
         public TaskCleanDb(ILoggerFactory loggerFactory, IServerConfigurationManager config, IFileSystem fileSystem)
         {
+            _loggerFactory = loggerFactory;
             _logger = loggerFactory.CreateLogger<TaskCleanDb>();
             _config = config;
             _fileSystem = fileSystem;
 
             _logger.LogInformation("TaskCleanDb Loaded");
-            var repo = new ActivityRepository(loggerFactory.CreateLogger<ActivityRepository>(), _config.ApplicationPaths, _fileSystem);
-            //repo.Initialize();
-            Repository = repo;
         }
 
         public IEnumerable<TaskTriggerInfo> GetDefaultTriggers()
@@ -68,6 +65,7 @@ namespace Jellyfin.Plugin.PlaybackReporting
 
             await Task.Run(() =>
             {
+                using var repository = ActivityRepositoryFactory.Create(_loggerFactory, _config, _fileSystem);
                 _logger.LogInformation("Playback Reporting Data Trim");
 
                 var config = _config.GetReportPlaybackOptions();
@@ -84,14 +82,15 @@ namespace Jellyfin.Plugin.PlaybackReporting
                 else if(max_data_age == 0)
                 {
                     _logger.LogInformation("Removing all data");
-                    Repository.DeleteOldData(null);
+                    repository.DeleteOldData(null);
                 }
                 else
                 {
                     DateTime del_defore = DateTime.Now.AddMonths(max_data_age * -1);
-                    Repository.DeleteOldData(del_defore);
+                    repository.DeleteOldData(del_defore);
                 }
             }, cancellationToken);
         }
+
     }
 }
