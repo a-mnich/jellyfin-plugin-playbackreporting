@@ -1,4 +1,4 @@
-﻿/*
+/*
 Copyright(C) 2018
 
 This program is free software: you can redistribute it and/or modify
@@ -348,6 +348,9 @@ namespace Jellyfin.Plugin.PlaybackReporting
 
         public Task StartAsync(CancellationToken cancellationToken)
         {
+            _logger.LogInformation("EventMonitorEntryPoint Delay Starting");
+            // wait 5 seconds to workaround locked db on startup
+            Thread.Sleep(5000);
             _logger.LogInformation("EventMonitorEntryPoint Running");
             var repo = new ActivityRepository(_loggerFactory.CreateLogger<ActivityRepository>(), _config.ApplicationPaths, _fileSystem);
             repo.Initialize();
